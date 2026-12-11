@@ -36,8 +36,13 @@ services:
                 condition: service_healthy
             langgraph-postgres:
                 condition: service_healthy
+        volumes:
+            - ${HOME}/.aws:/root/.aws:ro
         environment:
             REDIS_URI: redis://langgraph-redis:6379
-            OPENAI_API_KEY: "your_openai_api_key"
-            LANGSMITH_API_KEY: "your_langsmith_api_key"
+            AWS_PROFILE: "${AWS_PROFILE}"
+            AWS_REGION: "${AWS_REGION:-}"
+            AWS_DEFAULT_REGION: "${AWS_DEFAULT_REGION:-}"
+            BEDROCK_CHAT_MODEL_ID: "${BEDROCK_CHAT_MODEL_ID:-}"
+            LANGSMITH_API_KEY: "${LANGSMITH_API_KEY:-}"
             POSTGRES_URI: postgres://postgres:postgres@langgraph-postgres:5432/postgres?sslmode=disable

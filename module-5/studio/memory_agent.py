@@ -11,7 +11,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.messages import merge_message_runs
 from langchain_core.messages import SystemMessage, HumanMessage
 
-from langchain_openai import ChatOpenAI
+from academy_support import chat_model, first_tool_call
 
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import StateGraph, MessagesState, START, END
@@ -125,7 +125,7 @@ class UpdateMemory(TypedDict):
     update_type: Literal['user', 'todo', 'instructions']
 
 # Initialize the model
-model = ChatOpenAI(model="gpt-4o", temperature=0)
+model = chat_model(temperature=0.00001)
 
 ## Create the Trustcall extractors for updating the user profile and ToDo list
 profile_extractor = create_extractor(
@@ -232,10 +232,12 @@ def task_mAIstro(state: MessagesState, config: RunnableConfig, store: BaseStore)
     
     system_msg = MODEL_SYSTEM_MESSAGE.format(user_profile=user_profile, todo=todo, instructions=instructions)
 
-    # Respond using memory as well as the chat history
-    response = model.bind_tools([UpdateMemory], parallel_tool_calls=False).invoke([SystemMessage(content=system_msg)]+state["messages"])
+    system_msg += "\nCall UpdateMemory once at a time. Use each tool result before requesting another update."
 
-    return {"messages": [response]}
+    # Respond using memory as well as the chat history
+    response = model.bind_tools([UpdateMemory]).invoke([SystemMessage(content=system_msg)]+state["messages"])
+
+    return {"messages": [first_tool_call(response)]}
 
 def update_profile(state: MessagesState, config: RunnableConfig, store: BaseStore):
 
@@ -350,7 +352,7 @@ def update_instructions(state: MessagesState, config: RunnableConfig, store: Bas
 
     # Overwrite the existing memory in the store 
     key = "user_instructions"
-    store.put(namespace, key, {"memory": new_memory.content})
+    store.put(namespace, key, {"memory": new_memory.text})
     tool_calls = state['messages'][-1].tool_calls
     # Return tool message with update verification
     return {"messages": [{"role": "tool", "content": "updated instructions", "tool_call_id":tool_calls[0]['id']}]}

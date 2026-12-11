@@ -6,13 +6,12 @@ from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from langchain_community.document_loaders import WikipediaLoader
-from langchain_tavily import TavilySearch  # updated 1.0
 
-from langchain_openai import ChatOpenAI
+from academy_support import chat_model, search_web as grounded_search
 
 from langgraph.graph import StateGraph, START, END
 
-llm = ChatOpenAI(model="gpt-4o", temperature=0) 
+llm = chat_model(temperature=0.00001)
 
 class State(TypedDict):
     question: str
@@ -20,23 +19,13 @@ class State(TypedDict):
     context: Annotated[list, operator.add]
 
 def search_web(state):
-    
-    """ Retrieve docs from web search """
-
-    # Search
-    tavily_search = TavilySearch(max_results=3)
-    data = tavily_search.invoke({"query": state['question']})
-    search_docs = data.get("results", data)
-
-     # Format
-    formatted_search_docs = "\n\n---\n\n".join(
-        [
-            f'<Document href="{doc["url"]}"/>\n{doc["content"]}\n</Document>'
-            for doc in search_docs
-        ]
+    """Retrieve cited context from Nova Web Grounding."""
+    search_docs = grounded_search(state["question"])
+    formatted_docs = "\n\n---\n\n".join(
+        f'<Document source="{doc["url"]}">\n{doc["content"]}\n</Document>'
+        for doc in search_docs
     )
-
-    return {"context": [formatted_search_docs]} 
+    return {"context": [formatted_docs]}
 
 def search_wikipedia(state):
     
@@ -65,7 +54,7 @@ def generate_answer(state):
     question = state["question"]
 
     # Template
-    answer_template = """Answer the question {question} using this context: {context}"""
+    answer_template = """Answer the question {question} using this context. Cite the source URLs used: {context}"""
     answer_instructions = answer_template.format(question=question, 
                                                        context=context)    
     

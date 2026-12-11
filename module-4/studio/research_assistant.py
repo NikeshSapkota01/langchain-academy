@@ -4,16 +4,15 @@ from typing import Annotated, List
 from typing_extensions import TypedDict
 
 from langchain_community.document_loaders import WikipediaLoader
-from langchain_tavily import TavilySearch  # updated 1.0
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, get_buffer_string
-from langchain_openai import ChatOpenAI
+from academy_support import chat_model, search_web as grounded_search
 
 from langgraph.constants import Send
 from langgraph.graph import END, MessagesState, START, StateGraph
 
 ### LLM
 
-llm = ChatOpenAI(model="gpt-4o", temperature=0) 
+llm = chat_model(temperature=0.00001)
 
 ### Schema 
 
@@ -138,7 +137,11 @@ def generate_question(state: InterviewState):
 
     # Generate question 
     system_message = question_instructions.format(goals=analyst.persona)
-    question = llm.invoke([SystemMessage(content=system_message)]+messages)
+    transcript = get_buffer_string(messages)
+    question = llm.invoke([
+        SystemMessage(content=system_message),
+        HumanMessage(content=f"Interview so far:\n{transcript}\nAsk the next question."),
+    ])
         
     # Write messages to state
     return {"messages": [question]}
@@ -155,29 +158,15 @@ Pay particular attention to the final question posed by the analyst.
 Convert this final question into a well-structured web search query""")
 
 def search_web(state: InterviewState):
-    
-    """ Retrieve docs from web search """
-
-    # Search
-    tavily_search = TavilySearch(max_results=3)
-
-    # Search query
+    """Generate a search query and retrieve cited context."""
     structured_llm = llm.with_structured_output(SearchQuery)
-    search_query = structured_llm.invoke([search_instructions]+state['messages'])
-    
-    # Search
-    data = tavily_search.invoke({"query": search_query.search_query})
-    search_docs = data.get("results", data)
-
-     # Format
-    formatted_search_docs = "\n\n---\n\n".join(
-        [
-            f'<Document href="{doc["url"]}"/>\n{doc["content"]}\n</Document>'
-            for doc in search_docs
-        ]
+    query = structured_llm.invoke([search_instructions, HumanMessage(content=get_buffer_string(state["messages"]))])
+    search_docs = grounded_search(query.search_query)
+    formatted_docs = "\n\n---\n\n".join(
+        f'<Document source="{doc["url"]}">\n{doc["content"]}\n</Document>'
+        for doc in search_docs
     )
-
-    return {"context": [formatted_search_docs]} 
+    return {"context": [formatted_docs]}
 
 def search_wikipedia(state: InterviewState):
     
@@ -185,7 +174,7 @@ def search_wikipedia(state: InterviewState):
 
     # Search query
     structured_llm = llm.with_structured_output(SearchQuery)
-    search_query = structured_llm.invoke([search_instructions]+state['messages'])
+    search_query = structured_llm.invoke([search_instructions, HumanMessage(content=get_buffer_string(state["messages"]))])
     
     # Search
     search_docs = WikipediaLoader(query=search_query.search_query, 
@@ -241,7 +230,11 @@ def generate_answer(state: InterviewState):
 
     # Answer question
     system_message = answer_instructions.format(goals=analyst.persona, context=context)
-    answer = llm.invoke([SystemMessage(content=system_message)]+messages)
+    transcript = get_buffer_string(messages)
+    answer = llm.invoke([
+        SystemMessage(content=system_message),
+        HumanMessage(content=f"Interview so far:\n{transcript}\nAnswer the last question."),
+    ])
             
     # Name the message as coming from the expert
     answer.name = "expert"
@@ -284,7 +277,7 @@ def route_messages(state: InterviewState,
     # Get the last question asked to check if it signals the end of discussion
     last_question = messages[-2]
     
-    if "Thank you so much for your help" in last_question.content:
+    if "Thank you so much for your help" in last_question.text:
         return 'save_interview'
     return "ask_question"
 
@@ -354,7 +347,7 @@ def write_section(state: InterviewState):
     section = llm.invoke([SystemMessage(content=system_message)]+[HumanMessage(content=f"Use this source to write your section: {context}")]) 
                 
     # Append it to state
-    return {"sections": [section.content]}
+    return {"sections": [section.text]}
 
 # Add nodes and edges 
 interview_builder = StateGraph(InterviewState)
@@ -443,7 +436,7 @@ def write_report(state: ResearchGraphState):
     # Summarize the sections into a final report
     system_message = report_writer_instructions.format(topic=topic, context=formatted_str_sections)    
     report = llm.invoke([SystemMessage(content=system_message)]+[HumanMessage(content=f"Write a report based upon these memos.")]) 
-    return {"content": report.content}
+    return {"content": report.text}
 
 # Write the introduction or conclusion
 intro_conclusion_instructions = """You are a technical writer finishing a report on {topic}
@@ -483,7 +476,7 @@ def write_introduction(state: ResearchGraphState):
     
     instructions = intro_conclusion_instructions.format(topic=topic, formatted_str_sections=formatted_str_sections)    
     intro = llm.invoke([instructions]+[HumanMessage(content=f"Write the report introduction")]) 
-    return {"introduction": intro.content}
+    return {"introduction": intro.text}
 
 def write_conclusion(state: ResearchGraphState):
 
@@ -500,7 +493,7 @@ def write_conclusion(state: ResearchGraphState):
     
     instructions = intro_conclusion_instructions.format(topic=topic, formatted_str_sections=formatted_str_sections)    
     conclusion = llm.invoke([instructions]+[HumanMessage(content=f"Write the report conclusion")]) 
-    return {"conclusion": conclusion.content}
+    return {"conclusion": conclusion.text}
 
 def finalize_report(state: ResearchGraphState):
 

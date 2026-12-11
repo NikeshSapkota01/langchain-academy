@@ -5,10 +5,9 @@ langgraph-checkpoint-sqlite
 langsmith>=0.7.31
 langchain-community
 langchain-core>=1.5.3
-langchain-openai>=1.4.1
+-e ./support
 langchain-text-splitters>=1.1.2
 notebook
-langchain-tavily
 wikipedia
 trustcall
 langgraph-cli[inmem]

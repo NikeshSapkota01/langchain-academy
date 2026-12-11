@@ -1,12 +1,12 @@
 from langchain_core.messages import SystemMessage
 from langchain_core.runnables.config import RunnableConfig
-from langchain_openai import ChatOpenAI
+from academy_support import chat_model
 from langgraph.graph import StateGraph, MessagesState, START, END
 from langgraph.store.base import BaseStore
 import configuration
 
 # Initialize the LLM
-model = ChatOpenAI(model="gpt-4o", temperature=0) 
+model = chat_model(temperature=0.00001)
 
 # Chatbot instruction
 MODEL_SYSTEM_MESSAGE = """You are a helpful assistant with memory that provides information about the user. 
@@ -92,7 +92,7 @@ def write_memory(state: MessagesState, config: RunnableConfig, store: BaseStore)
 
     # Overwrite the existing memory in the store 
     key = "user_memory"
-    store.put(namespace, key, {"memory": new_memory.content})
+    store.put(namespace, key, {"memory": new_memory.text})
 
 # Define the graph
 builder = StateGraph(MessagesState,config_schema=configuration.Configuration)

@@ -4,8 +4,8 @@ from langgraph.graph import MessagesState
 from langgraph.graph import StateGraph, START, END
 
 # We will use this model for both the conversation and the summarization
-from langchain_openai import ChatOpenAI
-model = ChatOpenAI(model="gpt-4o", temperature=0) 
+from academy_support import chat_model
+model = chat_model(temperature=0.00001)
 
 # State class to store messages and summary
 class State(MessagesState):
@@ -70,7 +70,7 @@ def summarize_conversation(state: State):
     
     # Delete all but the 2 most recent messages and add our summary to the state 
     delete_messages = [RemoveMessage(id=m.id) for m in state["messages"][:-2]]
-    return {"summary": response.content, "messages": delete_messages}
+    return {"summary": response.text, "messages": delete_messages}
 
 # Define a new graph
 workflow = StateGraph(State)

@@ -38,90 +38,46 @@ PS> .\lc-academy-env\Scripts\Activate.ps1
 PS> pip install -r requirements.txt
 ```
 
-### Running notebooks
-If you don't have Jupyter set up, follow the installation instructions [here](https://jupyter.org/install).
-```
-$ jupyter notebook
-```
+### Choose your AWS profile
 
-### Setting up env variables
-Briefly going over how to set up environment variables. 
-#### Mac/Linux/WSL
-```
-$ export API_ENV_VAR="your-api-key-here"
-```
-#### Windows Powershell
-```
-PS> $env:API_ENV_VAR = "your-api-key-here"
-```
-
-### Set OpenAI API key
-* If you don't have an OpenAI API key, you can sign up [here](https://openai.com/index/openai-api/).
-*  Set `OPENAI_API_KEY` in your environment 
-
-### Optional: use LangSmith LLM Gateway for chat models
-
-Direct OpenAI access remains the default. If your organization uses
-[LangSmith LLM Gateway](https://docs.langchain.com/langsmith/llm-gateway-direct-model-access),
-you can route the course's `ChatOpenAI` calls through it instead. Install the
-requirements above, which require `langchain-openai>=1.4.1` and
-`langchain-core>=1.5.3`, and configure an OpenAI provider secret and model access
-in your LangSmith workspace.
-
-Before starting Jupyter, set these variables in the terminal that launches it:
+Activate the course environment, then select your AWS CLI profile in the terminal
+where you will run Jupyter or start Studio. For an
+[IAM Identity Center profile](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html),
+run the following from the repository root.
 
 ```bash
-export LANGSMITH_GATEWAY="true"
-export LANGSMITH_API_KEY="lsv2_..."
+export AWS_PROFILE="your-profile-name"
+aws sso login --profile "$AWS_PROFILE"
+jupyter notebook
 ```
 
-For PowerShell:
+For a profile that uses
+[AWS Console credentials](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html),
+run `aws login --profile "$AWS_PROFILE"` instead. In PowerShell, set the profile
+with `$env:AWS_PROFILE = "your-profile-name"` and use `$env:AWS_PROFILE` as the
+argument to `--profile`. Restart Jupyter and the Studio server after changing
+their launch environment.
 
-```powershell
-$env:LANGSMITH_GATEWAY = "true"
-$env:LANGSMITH_API_KEY = "lsv2_..."
-```
+The notebooks and local servers use the same AWS SDK credential chain. Bedrock
+uses the region from your AWS profile or `AWS_DEFAULT_REGION`, falling back to
+`us-east-1`. Set `AWS_REGION` to override it explicitly. The default chat model
+is `us.amazon.nova-2-lite-v1:0`. Set `BEDROCK_CHAT_MODEL_ID` if your role or region
+uses a different Bedrock model or inference profile. Choose a model that supports
+Converse, streaming, and tool calling so the agent and structured-output
+exercises can use it. See [Bedrock model IDs and regions](https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards.html).
 
-Replace the placeholder with your real LangSmith API key. Optionally set
-`LANGSMITH_GATEWAY_API_KEY` to a separate gateway key; otherwise chat calls use
-`LANGSMITH_API_KEY`. The notebook setup cells prompt for the selected credential,
-not an OpenAI key in gateway mode. You do not need to copy a LangSmith key into
-`OPENAI_API_KEY`. Keep a real provider key for any separate direct-provider use.
+The examples in Modules 0 and 4 that search the web call
+[Nova Web Grounding](https://docs.aws.amazon.com/nova/latest/nova2-userguide/web-grounding.html).
+It uses the same AWS credentials with Nova 2 Lite's US inference profile. If the
+chat region is outside the US, web search uses `us-east-1`. The AWS role needs
+model invocation permissions and `bedrock:InvokeTool` for Nova Web Grounding.
 
-`LANGSMITH_GATEWAY` accepts `true`, `1`, or `yes`, or a regional gateway root URL
-such as `https://eu.gateway.smith.langchain.com`. The integration adds `/openai/v1`.
-Unset it or use `false`, `0`, `no`, or an empty string to restore direct access.
-Remove `OPENAI_API_BASE` and `OPENAI_BASE_URL` overrides first to avoid conflicting
-endpoint settings. `OPENAI_API_BASE` takes precedence over the flag.
-Restart the kernel and recreate model instances after changing routing. A root
-`.env` is not loaded automatically by these notebooks; use the launching shell or
-set the variables in a notebook cell before constructing the model.
+### LangSmith tracing and deployments
 
-For local Studio, configure the optional gateway entries in each module's
-`studio/.env` instead of supplying an OpenAI key. Module 4 uses the root
-requirements; the other Studio and deployment requirements include the same
-integration minimum. The copy commands below are a direct-provider example and
-do not populate gateway settings. Remote deployments in Module 6 need their own
-runtime environment settings; exporting a local flag does not configure the server.
-
-This setup affects chat model calls, not Tavily search, embeddings, remote API
-access, or other services. Keep their credentials where required. LangSmith
-tracing is independent of gateway routing: disabling tracing does not disable
-Gateway, and `LANGSMITH_ENDPOINT` selects the LangSmith API, not the gateway URL.
-
-### Sign up and Set LangSmith API
-* Sign up for LangSmith [here](https://docs.langchain.com/langsmith/create-account-api-key#create-an-account-and-api-key), find out more about LangSmith and how to use it within your workflow [here](https://www.langchain.com/langsmith). 
-*  Set `LANGSMITH_API_KEY`, `LANGSMITH_TRACING_V2="true"` `LANGSMITH_PROJECT="langchain-academy"`in your environment 
-*  If you are on the EU instance also set `LANGSMITH_ENDPOINT`="https://eu.api.smith.langchain.com" as well.
-
-### Set up Tavily API for web search
-
-* Tavily Search API is a search engine optimized for LLMs and RAG, aimed at efficient, 
-quick, and persistent search results. 
-* You can sign up for an API key [here](https://tavily.com/). 
-It's easy to sign up and offers a very generous free tier. Some lessons (in Module 4) will use Tavily. 
-
-* Set `TAVILY_API_KEY` in your environment.
+For local tracing, set `LANGSMITH_API_KEY` in the launch environment. The tracing
+cells will use the `langchain-academy` project by default. The Studio web UI
+uses a LangSmith account. Lessons that connect to a hosted LangSmith deployment
+still use a LangSmith key for that service.
 
 ### Set up Studio
 
@@ -144,12 +100,29 @@ You should see the following output:
 
 Open your browser and navigate to the Studio UI: `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`.
 
-* To use Studio, you will need to create a .env file with the relevant API keys
-* Run this from the command line to create these files for module 1 to 5, as an example:
+Studio inherits `AWS_PROFILE` from the terminal that runs `langgraph dev`.
+You can copy a module's `studio/.env.example` to `studio/.env` if that server
+needs an override.
+
+### Run the Module 6 deployment locally
+
+Build and start the server from `module-6/deployment` using the AWS profile
+selected above. Docker Compose mounts the host's AWS config and login cache
+read-only at runtime. Refresh an expired session from the host. Set any
+LangSmith credentials required by your server separately.
+
+```bash
+cd module-6/deployment
+langgraph build -t my-image
+docker compose -f docker-compose-example.yml up
 ```
-for i in {1..5}; do
-  cp module-$i/studio/.env.example module-$i/studio/.env
-  echo "OPENAI_API_KEY=\"$OPENAI_API_KEY\"" > module-$i/studio/.env
-done
-echo "TAVILY_API_KEY=\"$TAVILY_API_KEY\"" >> module-4/studio/.env
-```
+
+For a remote deployment, give the server its own AWS workload identity with
+Bedrock permissions. Its environment can select a region and model ID.
+
+### HTTPS certificates
+
+The notebooks use the operating system's trusted certificates for HTTPS.
+Mermaid diagrams are rendered through `mermaid.ink`. If your machine uses
+HTTPS inspection, the inspecting certificate authority must be trusted by
+the operating system where the notebook or server runs.
